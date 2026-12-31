@@ -1,15 +1,20 @@
 import { useState } from 'react'
 import { todayKey, uid } from '../lib/dates'
 import { compressImage, dailyAllowance, gymSessionsThisWeek, money, monthBalance, weekCount } from '../lib/logic'
-import { defaultHabits, emptyState, exportState, WHEEL_AREAS } from '../lib/storage'
+import { requestNotifyPermission, registerReminderSync } from '../lib/notify'
+import { emptyState, exportState, WHEEL_AREAS } from '../lib/storage'
+import { personalState } from '../lib/profile'
+import { Health } from './Health'
 import { useStore } from '../store'
+import { Habits } from './Habits'
 import type { MoreView } from '../types'
 
 const MENU: { id: MoreView; title: string; hint: string }[] = [
   { id: 'finanzas', title: 'Finanzas', hint: 'Ingresos, gastos y lo que te queda' },
   { id: 'vision', title: 'Visión', hint: 'Lo que quieres tener a la vista' },
-  { id: 'rueda', title: 'Rueda de la vida', hint: 'Cómo está cada área' },
-  { id: 'salud', title: 'Salud', hint: 'Comidas, peso y movimiento' },
+  { id: 'rueda', title: 'Rueda de la vida', hint: 'Nota del 1 al 10 en cada área' },
+  { id: 'salud', title: 'Salud', hint: 'Gym, peso, comida y cargas' },
+  { id: 'habitos', title: 'Hábitos', hint: 'Constancia semanal y versión corta' },
   { id: 'listas', title: 'Listas', hint: 'Lo que no tiene fecha' },
   { id: 'inbox', title: 'Vaciar la cabeza', hint: 'Notas rápidas' },
   { id: 'revision', title: 'Revisión', hint: 'Cómo va el año' },
@@ -28,6 +33,7 @@ export function More() {
         {view === 'vision' && <Vision />}
         {view === 'rueda' && <Wheel />}
         {view === 'salud' && <Health />}
+        {view === 'habitos' && <Habits />}
         {view === 'listas' && <Lists />}
         {view === 'inbox' && <Inbox />}
         {view === 'revision' && <Review />}
@@ -59,8 +65,12 @@ function Finance() {
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
   const [kind, setKind] = useState<'in' | 'out'>('out')
+  const [debtName, setDebtName] = useState('')
+  const [debtAmount, setDebtAmount] = useState('')
+  const [saveAmount, setSaveAmount] = useState('')
   const { income, spent, left } = monthBalance(state)
   const allowance = dailyAllowance(state)
+  const debtTotal = state.debts.reduce((sum, debt) => sum + debt.remaining, 0)
 
   return (
     <>
@@ -130,6 +140,56 @@ function Finance() {
             </li>
           ))}
       </ul>
+      <div className="card stack">
+        <h2>Ahorro</h2>
+        <p className="muted">
+          Llevas {money(state.savings)}
+          {state.savingsGoal > 0 ? ` de ${money(state.savingsGoal)}` : '. Pon una meta en Ajustes.'}
+        </p>
+        <form
+          className="inline"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const value = Number(saveAmount)
+            if (!value) return
+            setState((prev) => ({ ...prev, savings: prev.savings + value }))
+            setSaveAmount('')
+          }}
+        >
+          <input inputMode="decimal" value={saveAmount} onChange={(e) => setSaveAmount(e.target.value)} placeholder="Sumar ahorro" />
+          <button type="submit">Guardar</button>
+        </form>
+      </div>
+      <form
+        className="card stack"
+        onSubmit={(e) => {
+          e.preventDefault()
+          const remaining = Number(debtAmount)
+          if (!debtName.trim() || !remaining) return
+          setState((prev) => ({
+            ...prev,
+            debts: [...prev.debts, { id: uid(), name: debtName.trim(), remaining }],
+          }))
+          setDebtName('')
+          setDebtAmount('')
+        }}
+      >
+        <h2>Deudas</h2>
+        <p className="muted">Pendiente total: {money(debtTotal)}</p>
+        <input value={debtName} onChange={(e) => setDebtName(e.target.value)} placeholder="Nombre de la deuda" />
+        <input inputMode="decimal" value={debtAmount} onChange={(e) => setDebtAmount(e.target.value)} placeholder="Saldo" />
+        <button className="primary" type="submit">
+          Agregar deuda
+        </button>
+      </form>
+      <ul className="plain card">
+        {state.debts.map((debt) => (
+          <li key={debt.id}>
+            <span>{debt.name}</span>
+            <strong>{money(debt.remaining)}</strong>
+          </li>
+        ))}
+      </ul>
     </>
   )
 }
@@ -186,115 +246,49 @@ function Vision() {
 
 function Wheel() {
   const { state, setState } = useStore()
+  const average =
+    WHEEL_AREAS.reduce((sum, area) => sum + (state.wheel[area] ?? 5), 0) / WHEEL_AREAS.length
   return (
     <>
       <header className="hero compact">
         <h1>Rueda de la vida</h1>
-        <p className="lead">Del 1 al 10, sin adornos. Sirve para ver dónde apretar.</p>
+        <p className="lead">Cada área tiene una nota del 1 al 10. El número grande es en lo que estás ahora.</p>
       </header>
-      {WHEEL_AREAS.map((area) => (
-        <label key={area} className="card slider">
-          <div className="row between">
-            <strong>{area}</strong>
-            <span>{state.wheel[area] ?? 5}</span>
-          </div>
-          <input
-            type="range"
-            min={1}
-            max={10}
-            value={state.wheel[area] ?? 5}
-            onChange={(e) =>
-              setState((prev) => ({ ...prev, wheel: { ...prev.wheel, [area]: Number(e.target.value) } }))
-            }
-          />
-        </label>
-      ))}
-    </>
-  )
-}
-
-function Health() {
-  const { state, setState } = useStore()
-  const today = todayKey()
-  const [meal, setMeal] = useState('')
-  const [kg, setKg] = useState('')
-  const [mins, setMins] = useState('')
-  const moved = state.moves.filter((item) => item.date === today).reduce((sum, item) => sum + item.minutes, 0)
-
-  return (
-    <>
-      <header className="hero compact">
-        <h1>Salud</h1>
-        <p className="lead">
-          Gimnasio y comidas, sin extremos. El peso es opcional y semanal. Esto no reemplaza a un médico ni a un
-          nutricionista.
-        </p>
-      </header>
-      <div className="stats">
-        <div className="stat">
-          <span>Gym esta semana</span>
-          <strong>
-            {gymSessionsThisWeek(state)}/{state.gymWeeklyGoal}
-          </strong>
+      <div className="card">
+        <div className="row between">
+          <strong>Promedio de las 8 áreas</strong>
+          <span className="wheel-score">{average.toFixed(1)}</span>
         </div>
-        <div className="stat">
-          <span>Movimiento hoy</span>
-          <strong>{moved} min</strong>
-        </div>
-        <div className="stat">
-          <span>Último peso</span>
-          <strong>{state.weights.at(-1)?.kg ?? '—'} kg</strong>
-        </div>
+        <p className="muted">Toca un número para cambiar la nota de esa área. Se guarda sola.</p>
       </div>
-      <p className="muted">Si hoy no da para el gym completo, 15 minutos también suman a la semana.</p>
-      <form
-        className="card stack"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (!meal.trim()) return
-          setState((prev) => ({ ...prev, meals: [...prev.meals, { id: uid(), date: today, text: meal.trim() }] }))
-          setMeal('')
-        }}
-      >
-        <h2>Qué comiste</h2>
-        <input value={meal} onChange={(e) => setMeal(e.target.value)} placeholder="Almorcé pollo con verduras" />
-        <button className="primary" type="submit">
-          Anotar comida
-        </button>
-      </form>
-      <ul className="plain card">
-        {state.meals
-          .filter((item) => item.date === today)
-          .map((item) => (
-            <li key={item.id}>{item.text}</li>
-          ))}
-      </ul>
-      <form
-        className="card inline"
-        onSubmit={(e) => {
-          e.preventDefault()
-          const value = Number(kg)
-          if (!value) return
-          setState((prev) => ({ ...prev, weights: [...prev.weights, { id: uid(), date: today, kg: value }] }))
-          setKg('')
-        }}
-      >
-        <input inputMode="decimal" value={kg} onChange={(e) => setKg(e.target.value)} placeholder="Peso kg" />
-        <button type="submit">Guardar</button>
-      </form>
-      <form
-        className="card inline"
-        onSubmit={(e) => {
-          e.preventDefault()
-          const value = Number(mins)
-          if (!value) return
-          setState((prev) => ({ ...prev, moves: [...prev.moves, { id: uid(), date: today, minutes: value }] }))
-          setMins('')
-        }}
-      >
-        <input inputMode="numeric" value={mins} onChange={(e) => setMins(e.target.value)} placeholder="Minutos" />
-        <button type="submit">Moverme</button>
-      </form>
+      {WHEEL_AREAS.map((area) => {
+        const value = state.wheel[area] ?? 5
+        return (
+          <article key={area} className="card">
+            <div className="row between">
+              <strong>{area}</strong>
+              <span className="wheel-score">
+                {value}/10 · {wheelRank(value)}
+              </span>
+            </div>
+            <div className="xp">
+              <span style={{ width: `${value * 10}%` }} />
+            </div>
+            <p className="muted">{wheelHint(value)}</p>
+            <div className="wheel-row">
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((score) => (
+                <button
+                  key={score}
+                  className={value === score ? 'chip on' : 'chip'}
+                  onClick={() => setState((prev) => ({ ...prev, wheel: { ...prev.wheel, [area]: score } }))}
+                >
+                  {score}
+                </button>
+              ))}
+            </div>
+          </article>
+        )
+      })}
     </>
   )
 }
@@ -484,13 +478,60 @@ function Review() {
 }
 
 function Settings() {
-  const { state, setState } = useStore()
+  const { state, setState, savedAt } = useStore()
+  const [notifyHint, setNotifyHint] = useState('')
+  const savedLabel = savedAt
+    ? `${String(new Date(savedAt).getHours()).padStart(2, '0')}:${String(new Date(savedAt).getMinutes()).padStart(2, '0')}`
+    : 'ahora'
 
   return (
     <>
       <header className="hero compact">
         <h1>Ajustes</h1>
       </header>
+      <div className="card stack">
+        <h2>Guardado</h2>
+        <p className="muted">
+          Cada marca, misión, hábito o nota se guarda sola en este teléfono o navegador. No hay botón de guardar el
+          avance. Último guardado: {savedLabel}.
+        </p>
+        <p className="muted">
+          Si cambias de teléfono, borra datos del navegador o usas otro aparato, descarga una copia aquí abajo.
+        </p>
+      </div>
+      <div className="card stack">
+        <h2>Avisos</h2>
+        <p className="muted">
+          Los avisos salen cuando llega la hora de una misión, cuando hay pendientes y en gym o sueño. El teléfono pide
+          permiso la primera vez.
+        </p>
+        <p className="muted">
+          {state.notificationsOn
+            ? 'Avisos activos. Si la app está cerrada, el teléfono puede mostrarlos al abrir Norte o en segundo plano si Android lo permite.'
+            : 'Todavía no hay notificaciones. Actívalas para recibir misiones programadas y pendientes.'}
+        </p>
+        {notifyHint && <p className="muted">{notifyHint}</p>}
+        <button
+          className={state.notificationsOn ? 'chip on' : 'primary'}
+          onClick={async () => {
+            if (state.notificationsOn) {
+              setState((prev) => ({ ...prev, notificationsOn: false }))
+              setNotifyHint('Avisos apagados.')
+              return
+            }
+            const permission = await requestNotifyPermission()
+            if (permission !== 'granted') {
+              setNotifyHint('El teléfono no dio permiso. Actívalo en los ajustes del navegador o de la app.')
+              return
+            }
+            setState((prev) => ({ ...prev, notificationsOn: true }))
+            await registerReminderSync()
+            setNotifyHint('Listo. Te aviso de misiones con hora, pendientes, gym y sueño.')
+          }}
+        >
+          {state.notificationsOn ? 'Apagar avisos' : 'Activar notificaciones'}
+        </button>
+      </div>
       <div className="card stack">
         <h2>Apariencia</h2>
         <div className="chips">
@@ -514,7 +555,26 @@ function Settings() {
           inputMode="decimal"
           defaultValue={state.monthlyBudget || ''}
           onBlur={(e) => setState((prev) => ({ ...prev, monthlyBudget: Number(e.target.value) || 0 }))}
+          placeholder="Monto del mes"
         />
+      </div>
+      <div className="card stack">
+        <h2>Meta de ahorro</h2>
+        <input
+          inputMode="decimal"
+          defaultValue={state.savingsGoal || ''}
+          onBlur={(e) => setState((prev) => ({ ...prev, savingsGoal: Number(e.target.value) || 0 }))}
+          placeholder="Saldo al que quieres llegar"
+        />
+      </div>
+      <div className="card stack">
+        <h2>Agua del día</h2>
+        <input
+          inputMode="numeric"
+          defaultValue={state.waterGoal}
+          onBlur={(e) => setState((prev) => ({ ...prev, waterGoal: Number(e.target.value) || 8 }))}
+        />
+        <p className="muted">Vasos. Puedes cambiar la meta cuando quieras.</p>
       </div>
       <div className="card stack">
         <h2>Instalar en el teléfono</h2>
@@ -523,43 +583,19 @@ function Settings() {
           inicio. En iPhone: Safari, Compartir, Agregar a pantalla de inicio.
         </p>
         <p className="muted">Después de la primera visita, tus datos quedan en el teléfono y puedes usarla sin la PC.</p>
+        <p className="muted">El avance se guarda en este mismo teléfono. La copia de seguridad es la descarga de datos.</p>
       </div>
       <div className="card stack">
-        <h2>Plantilla de equilibrio</h2>
-        <p className="muted">Carga hábitos base de gym, comida, cierre del día y sueño, si todavía no los tienes.</p>
+        <h2>Perfil JuanCa</h2>
+        <p className="muted">Vuelve a cargar horario, hábitos, peso inicial, propósitos y certificaciones.</p>
         <button
-          onClick={() =>
-            setState((prev) => ({
-              ...prev,
-              gymWeeklyGoal: prev.gymWeeklyGoal || 3,
-              habits: prev.habits.length > 0 ? prev.habits : defaultHabits(),
-              purposes:
-                prev.purposes.length > 0
-                  ? prev.purposes
-                  : [
-                      {
-                        id: 'p-balance',
-                        title: 'Sostener trabajo y universidad sin quemarme',
-                        why: '',
-                        targetDate: '2027-12-31',
-                        progress: 0,
-                        notes: '',
-                        done: false,
-                      },
-                      {
-                        id: 'p-gym',
-                        title: 'Ir al gimnasio 3 veces por semana',
-                        why: '',
-                        targetDate: '2027-12-31',
-                        progress: 0,
-                        notes: '',
-                        done: false,
-                      },
-                    ],
-            }))
-          }
+          onClick={() => {
+            if (confirm('Esto reemplaza el perfil actual por la plantilla de JuanCa.')) {
+              setState(() => personalState())
+            }
+          }}
         >
-          Cargar plantilla
+          Cargar perfil
         </button>
       </div>
       <div className="card stack">
@@ -574,7 +610,7 @@ function Settings() {
               const file = e.target.files?.[0]
               if (!file) return
               const parsed = JSON.parse(await file.text())
-              setState(() => ({ ...emptyState(), ...parsed, version: 3 }))
+              setState(() => ({ ...emptyState(), ...parsed, version: 4, profileReady: true }))
             }}
           />
         </label>
@@ -591,4 +627,20 @@ function Settings() {
       </div>
     </>
   )
+}
+
+function wheelRank(value: number): string {
+  if (value <= 2) return 'E'
+  if (value <= 4) return 'D'
+  if (value <= 6) return 'C'
+  if (value <= 8) return 'B'
+  if (value === 9) return 'A'
+  return 'S'
+}
+
+function wheelHint(value: number): string {
+  if (value <= 3) return 'Esta área pide atención. Elige un paso pequeño esta semana.'
+  if (value <= 6) return 'Va a medias. Mantén una acción constante.'
+  if (value <= 8) return 'Va bien. No sueltes lo que ya funciona.'
+  return 'Está fuerte. Sostén el ritmo.'
 }

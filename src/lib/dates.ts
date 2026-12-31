@@ -71,6 +71,38 @@ export function monthKey(key: string): string {
   return key.slice(0, 7)
 }
 
+export function addMonths(key: string, delta: number): string {
+  const date = parseKey(key)
+  date.setMonth(date.getMonth() + delta)
+  return todayKey(date)
+}
+
+export function formatMonth(key: string): string {
+  const date = parseKey(key)
+  return `${MONTHS[date.getMonth()]} ${date.getFullYear()}`
+}
+
+export function monthCells(key: string): Array<string | null> {
+  const date = parseKey(key)
+  const year = date.getFullYear()
+  const month = date.getMonth()
+  const pad = (new Date(year, month, 1).getDay() + 6) % 7
+  const total = new Date(year, month + 1, 0).getDate()
+  const cells: Array<string | null> = Array.from({ length: pad }, () => null)
+  for (let day = 1; day <= total; day += 1) cells.push(todayKey(new Date(year, month, day)))
+  return cells
+}
+
+export function hourOf(time: string): number | null {
+  if (!time) return null
+  const hour = Number(time.slice(0, 2))
+  return Number.isFinite(hour) ? hour : null
+}
+
+export function weekdayIndex(key: string): number {
+  return parseKey(key).getDay()
+}
+
 export function nowIso(): string {
   return new Date().toISOString()
 }

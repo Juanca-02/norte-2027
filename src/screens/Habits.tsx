@@ -11,6 +11,7 @@ export function Habits() {
   const [name, setName] = useState('')
   const [minAction, setMinAction] = useState('')
   const [area, setArea] = useState<LifeArea>('personal')
+  const [editing, setEditing] = useState(false)
   const lastWeek = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6))
 
   const mark = (id: string, mode: 'full' | 'min' | 'clear') => {
@@ -21,7 +22,7 @@ export function Habits() {
         const logs = habit.logs.filter((day) => day !== today)
         const minLogs = (habit.minLogs ?? []).filter((day) => day !== today)
         if (mode === 'full') logs.push(today)
-        if (mode === 'min') minLogs.push(today)
+        if (mode === 'min' && habit.allowMin) minLogs.push(today)
         return { ...habit, logs, minLogs }
       }),
     }))
@@ -32,8 +33,19 @@ export function Habits() {
       <header className="hero">
         <p className="eyebrow">Hábitos</p>
         <h1>Constancia, no perfección</h1>
-        <p className="lead">La meta es la semana. Si ayer no salió, hoy basta con la versión corta.</p>
+        <p className="lead">La meta es la semana. El gimnasio se cumple completo. El agua y el estudio sí tienen versión corta.</p>
+        <button className="ghost" onClick={() => setEditing((value) => !value)}>
+          {editing ? 'Terminar edición' : 'Editar hábitos'}
+        </button>
       </header>
+
+      <article className="card">
+        <h2>Sueño</h2>
+        <p className="muted">
+          Despiertas a las {state.wakeTime}. Para dormir 6 horas y media, la meta es intentar dormir a las {state.sleepTarget}.
+          Como te cuesta conciliar el sueño, prepara la noche a las {state.bedtimePrep}.
+        </p>
+      </article>
 
       {state.habits.map((habit) => {
         const full = habit.logs.includes(today)
@@ -48,9 +60,12 @@ export function Habits() {
                 </p>
               </div>
             </div>
-            <p className="muted">Mínimo: {habit.minAction}</p>
+            <p className="muted">{habit.allowMin ? `Mínimo: ${habit.minAction}` : habit.minAction}</p>
             {missedYesterday(habit) && (
-              <p className="nudge">Ayer no salió. Hoy no tienes que compensar: haz al menos el mínimo.</p>
+              <p className="nudge">
+                Ayer no salió. Hoy retomas sin compensar de golpe
+                {habit.allowMin ? ': haz al menos el mínimo.' : '.'}
+              </p>
             )}
             <div className="dots">
               {lastWeek.map((day) => (
@@ -65,35 +80,40 @@ export function Habits() {
               <button className={full ? 'chip on' : 'chip'} onClick={() => mark(habit.id, full ? 'clear' : 'full')}>
                 Hecho
               </button>
-              <button className={min ? 'chip on' : 'chip'} onClick={() => mark(habit.id, min ? 'clear' : 'min')}>
-                Versión corta
-              </button>
+              {habit.allowMin && (
+                <button className={min ? 'chip on' : 'chip'} onClick={() => mark(habit.id, min ? 'clear' : 'min')}>
+                  Versión corta
+                </button>
+              )}
             </div>
-            <div className="row between">
-              <button
-                className="ghost"
-                onClick={() =>
-                  setState((prev) => ({
-                    ...prev,
-                    habits: prev.habits.map((item) =>
-                      item.id === habit.id ? { ...item, nonNegotiable: !item.nonNegotiable } : item,
-                    ),
-                  }))
-                }
-              >
-                {habit.nonNegotiable ? 'Quitar de hábitos base' : 'Hacer hábito base'}
-              </button>
-              <button
-                className="ghost"
-                onClick={() => setState((prev) => ({ ...prev, habits: prev.habits.filter((item) => item.id !== habit.id) }))}
-              >
-                Borrar
-              </button>
-            </div>
+            {editing && (
+              <div className="row between">
+                <button
+                  className="ghost"
+                  onClick={() =>
+                    setState((prev) => ({
+                      ...prev,
+                      habits: prev.habits.map((item) =>
+                        item.id === habit.id ? { ...item, nonNegotiable: !item.nonNegotiable } : item,
+                      ),
+                    }))
+                  }
+                >
+                  {habit.nonNegotiable ? 'Quitar de hábitos base' : 'Hacer hábito base'}
+                </button>
+                <button
+                  className="ghost"
+                  onClick={() => setState((prev) => ({ ...prev, habits: prev.habits.filter((item) => item.id !== habit.id) }))}
+                >
+                  Borrar
+                </button>
+              </div>
+            )}
           </article>
         )
       })}
 
+      {editing && (
       <form
         className="card stack"
         onSubmit={(e) => {
@@ -110,6 +130,7 @@ export function Habits() {
                 weeklyTarget: 4,
                 area,
                 nonNegotiable: false,
+                allowMin: true,
                 logs: [],
                 minLogs: [],
               },
@@ -120,7 +141,7 @@ export function Habits() {
         }}
       >
         <h2>Nuevo hábito</h2>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Gimnasio" />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Vaciar la cabeza" />
         <input
           value={minAction}
           onChange={(e) => setMinAction(e.target.value)}
@@ -142,6 +163,7 @@ export function Habits() {
           Crear hábito
         </button>
       </form>
+      )}
     </section>
   )
 }
