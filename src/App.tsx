@@ -9,7 +9,7 @@ import { StoreProvider, useStore } from './store'
 import type { Tab } from './types'
 
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'hoy', label: 'Hoy' },
+  { id: 'hoy', label: 'Ahora' },
   { id: 'plan', label: 'Plan' },
   { id: 'habitos', label: 'Hábitos' },
   { id: 'mas', label: 'Más' },

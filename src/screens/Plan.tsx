@@ -1,6 +1,9 @@
 import { useState } from 'react'
+import { AREAS, areaLabel } from '../lib/areas'
 import { daysUntil, formatShort, todayKey, uid, weekDays } from '../lib/dates'
+import { gymSessionsThisWeek } from '../lib/logic'
 import { useStore } from '../store'
+import type { LifeArea } from '../types'
 
 export function Plan() {
   const { state, setState } = useStore()
@@ -11,13 +14,15 @@ export function Plan() {
   const [agendaTitle, setAgendaTitle] = useState('')
   const [agendaDate, setAgendaDate] = useState(today)
   const [agendaTime, setAgendaTime] = useState('')
+  const [agendaArea, setAgendaArea] = useState<LifeArea>('trabajo')
+  const gymDone = gymSessionsThisWeek(state, today)
 
   return (
     <section className="screen">
       <header className="hero">
         <p className="eyebrow">Plan 2027</p>
         <h1>La semana y el año</h1>
-        <p className="lead">Tus propósitos bajan a fechas. La semana se ordena hora por hora.</p>
+        <p className="lead">Equilibra trabajo, universidad, extras y gimnasio. La semana pesa más que un día perfecto.</p>
       </header>
 
       <div className="week">
@@ -33,6 +38,21 @@ export function Plan() {
       </div>
 
       <div className="card">
+        <h2>Balance de la semana</h2>
+        <div className="area-row">
+          {AREAS.filter((item) => item.id !== 'personal').map((item) => {
+            const count = state.agenda.filter((row) => days.includes(row.date) && row.area === item.id).length
+            return (
+              <span key={item.id} className="area-pill">
+                {item.label} · {count}
+              </span>
+            )
+          })}
+        </div>
+        <p className="muted">Gimnasio cumplido {gymDone}/{state.gymWeeklyGoal} días. Un bloque por área ya es avance.</p>
+      </div>
+
+      <div className="card">
         <h2>Agenda de la semana</h2>
         <ul className="plain">
           {state.agenda
@@ -41,7 +61,7 @@ export function Plan() {
             .map((item) => (
               <li key={item.id}>
                 <span>
-                  {formatShort(item.date)} {item.time} · {item.title}
+                  {formatShort(item.date)} {item.time} · {item.title} · {areaLabel(item.area)}
                 </span>
                 <button
                   className="ghost"
@@ -61,7 +81,14 @@ export function Plan() {
               ...prev,
               agenda: [
                 ...prev.agenda,
-                { id: uid(), date: agendaDate, time: agendaTime, title: agendaTitle.trim(), done: false },
+                {
+                  id: uid(),
+                  date: agendaDate,
+                  time: agendaTime,
+                  title: agendaTitle.trim(),
+                  done: false,
+                  area: agendaArea,
+                },
               ],
             }))
             setAgendaTitle('')
@@ -70,6 +97,18 @@ export function Plan() {
           <input type="date" value={agendaDate} onChange={(e) => setAgendaDate(e.target.value)} />
           <input type="time" value={agendaTime} onChange={(e) => setAgendaTime(e.target.value)} />
           <input value={agendaTitle} onChange={(e) => setAgendaTitle(e.target.value)} placeholder="Nuevo compromiso" />
+          <div className="chips">
+            {AREAS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={agendaArea === item.id ? 'chip on' : 'chip'}
+                onClick={() => setAgendaArea(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
           <button className="primary" type="submit">
             Agregar a la agenda
           </button>

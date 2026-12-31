@@ -1,6 +1,8 @@
 export type Mood = 'great' | 'good' | 'ok' | 'low' | 'bad'
+export type Energy = 'low' | 'ok' | 'high'
 export type Theme = 'dark' | 'light'
 export type Tab = 'hoy' | 'plan' | 'habitos' | 'mas'
+export type LifeArea = 'trabajo' | 'universidad' | 'extra' | 'gimnasio' | 'personal'
 export type MoreView =
   | 'menu'
   | 'finanzas'
@@ -25,8 +27,12 @@ export interface Purpose {
 export interface Habit {
   id: string
   name: string
+  minAction: string
+  weeklyTarget: number
+  area: LifeArea
   nonNegotiable: boolean
   logs: string[]
+  minLogs: string[]
 }
 
 export interface Priority {
@@ -34,6 +40,7 @@ export interface Priority {
   title: string
   done: boolean
   time: string
+  area: LifeArea
 }
 
 export interface AgendaItem {
@@ -42,6 +49,7 @@ export interface AgendaItem {
   time: string
   title: string
   done: boolean
+  area: LifeArea
 }
 
 export interface MoneyEntry {
@@ -93,12 +101,19 @@ export interface VisionNote {
   text: string
 }
 
+export interface DayRitual {
+  firstStep: string
+  closed: boolean
+  note: string
+}
+
 export interface AppState {
-  version: 2
+  version: 3
   onboarded: boolean
   name: string
   year: number
   monthlyBudget: number
+  gymWeeklyGoal: number
   purposes: Purpose[]
   habits: Habit[]
   prioritiesByDate: Record<string, Priority[]>
@@ -107,6 +122,8 @@ export interface AppState {
   lists: TodoList[]
   inbox: InboxItem[]
   moodByDate: Record<string, Mood>
+  energyByDate: Record<string, Energy>
+  ritualByDate: Record<string, DayRitual>
   wheel: Record<string, number>
   vision: VisionNote[]
   visionPhotos: string[]

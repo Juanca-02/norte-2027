@@ -198,3 +198,27 @@ h2 { font-size: 18px; margin: 0 0 10px; }
 }
 .install p { margin: 6px 0 0; color: var(--muted); }
 .install-actions { display: flex; gap: 12px; align-items: center; }
+
+.now-card {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-radius: 18px;
+  padding: 18px 16px;
+  margin-bottom: 12px;
+  box-shadow: var(--shadow);
+}
+.now-card .eyebrow, .now-card p { color: color-mix(in srgb, var(--accent-text) 82%, transparent); }
+.now-card h2 { margin: 0 0 6px; font-size: 24px; }
+.area-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.area-pill {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.area-pill.on { background: var(--accent); color: var(--accent-text); border-color: transparent; }
+.habit-mini { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.nudge { background: color-mix(in srgb, var(--accent) 12%, var(--card)); padding: 10px; border-radius: 12px; }
+.dot.min { background: var(--accent-2); }
+small.muted { font-size: 12px; }

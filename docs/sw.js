@@ -1,4 +1,4 @@
-const CACHE = 'norte-2027-v3'
+const CACHE = 'norte-2027-v4'
 
 function scoped(path) {
   return new URL(path, self.registration.scope).href
@@ -12,8 +12,8 @@ const SHELL = [
   "./apple-touch-icon.png",
   "./icon-192.png",
   "./icon-512.png",
-  "./assets/index-CV4UHPZa.js",
-  "./assets/index-SD5OSyTq.css"
+  "./assets/index-Cp41LAMm.css",
+  "./assets/index-PqMn570I.js"
 ]
 
 self.addEventListener('install', (event) => {

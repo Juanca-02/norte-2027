@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { todayKey, uid } from '../lib/dates'
-import { compressImage, dailyAllowance, money, monthBalance, streak } from '../lib/logic'
-import { emptyState, exportState, WHEEL_AREAS } from '../lib/storage'
+import { compressImage, dailyAllowance, gymSessionsThisWeek, money, monthBalance, weekCount } from '../lib/logic'
+import { defaultHabits, emptyState, exportState, WHEEL_AREAS } from '../lib/storage'
 import { useStore } from '../store'
 import type { MoreView } from '../types'
 
@@ -225,9 +225,18 @@ function Health() {
     <>
       <header className="hero compact">
         <h1>Salud</h1>
-        <p className="lead">Registro simple. No reemplaza a un médico ni a un nutricionista.</p>
+        <p className="lead">
+          Gimnasio y comidas, sin extremos. El peso es opcional y semanal. Esto no reemplaza a un médico ni a un
+          nutricionista.
+        </p>
       </header>
       <div className="stats">
+        <div className="stat">
+          <span>Gym esta semana</span>
+          <strong>
+            {gymSessionsThisWeek(state)}/{state.gymWeeklyGoal}
+          </strong>
+        </div>
         <div className="stat">
           <span>Movimiento hoy</span>
           <strong>{moved} min</strong>
@@ -237,6 +246,7 @@ function Health() {
           <strong>{state.weights.at(-1)?.kg ?? '—'} kg</strong>
         </div>
       </div>
+      <p className="muted">Si hoy no da para el gym completo, 15 minutos también suman a la semana.</p>
       <form
         className="card stack"
         onSubmit={(e) => {
@@ -417,7 +427,7 @@ function Inbox() {
 function Review() {
   const { state } = useStore()
   const today = todayKey()
-  const habitsDone = state.habits.filter((habit) => habit.logs.includes(today)).length
+  const habitsDone = state.habits.filter((habit) => habit.logs.includes(today) || habit.minLogs?.includes(today)).length
   const avgPurpose =
     state.purposes.length === 0
       ? 0
@@ -444,8 +454,17 @@ function Review() {
           </strong>
         </div>
         <div className="stat">
-          <span>Mejor racha</span>
-          <strong>{Math.max(0, ...state.habits.map((habit) => streak(habit)))} d</strong>
+          <span>Gym semana</span>
+          <strong>
+            {gymSessionsThisWeek(state)}/{state.gymWeeklyGoal}
+          </strong>
+        </div>
+        <div className="stat">
+          <span>Hábitos semana</span>
+          <strong>
+            {state.habits.reduce((sum, habit) => sum + weekCount(habit), 0)}/
+            {state.habits.reduce((sum, habit) => sum + habit.weeklyTarget, 0) || 0}
+          </strong>
         </div>
         <div className="stat">
           <span>Rueda</span>
@@ -506,6 +525,44 @@ function Settings() {
         <p className="muted">Después de la primera visita, tus datos quedan en el teléfono y puedes usarla sin la PC.</p>
       </div>
       <div className="card stack">
+        <h2>Plantilla de equilibrio</h2>
+        <p className="muted">Carga hábitos base de gym, comida, cierre del día y sueño, si todavía no los tienes.</p>
+        <button
+          onClick={() =>
+            setState((prev) => ({
+              ...prev,
+              gymWeeklyGoal: prev.gymWeeklyGoal || 3,
+              habits: prev.habits.length > 0 ? prev.habits : defaultHabits(),
+              purposes:
+                prev.purposes.length > 0
+                  ? prev.purposes
+                  : [
+                      {
+                        id: 'p-balance',
+                        title: 'Sostener trabajo y universidad sin quemarme',
+                        why: '',
+                        targetDate: '2027-12-31',
+                        progress: 0,
+                        notes: '',
+                        done: false,
+                      },
+                      {
+                        id: 'p-gym',
+                        title: 'Ir al gimnasio 3 veces por semana',
+                        why: '',
+                        targetDate: '2027-12-31',
+                        progress: 0,
+                        notes: '',
+                        done: false,
+                      },
+                    ],
+            }))
+          }
+        >
+          Cargar plantilla
+        </button>
+      </div>
+      <div className="card stack">
         <h2>Tus datos</h2>
         <button onClick={() => exportState(state)}>Descargar copia</button>
         <label className="file">
@@ -517,7 +574,7 @@ function Settings() {
               const file = e.target.files?.[0]
               if (!file) return
               const parsed = JSON.parse(await file.text())
-              setState(() => ({ ...emptyState(), ...parsed, version: 2 }))
+              setState(() => ({ ...emptyState(), ...parsed, version: 3 }))
             }}
           />
         </label>

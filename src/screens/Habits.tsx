@@ -1,53 +1,73 @@
 import { useState } from 'react'
+import { AREAS, areaLabel } from '../lib/areas'
 import { addDays, todayKey, uid } from '../lib/dates'
-import { streak } from '../lib/logic'
+import { missedYesterday, weekCount } from '../lib/logic'
 import { useStore } from '../store'
+import type { LifeArea } from '../types'
 
 export function Habits() {
   const { state, setState } = useStore()
   const today = todayKey()
   const [name, setName] = useState('')
+  const [minAction, setMinAction] = useState('')
+  const [area, setArea] = useState<LifeArea>('personal')
   const lastWeek = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6))
+
+  const mark = (id: string, mode: 'full' | 'min' | 'clear') => {
+    setState((prev) => ({
+      ...prev,
+      habits: prev.habits.map((habit) => {
+        if (habit.id !== id) return habit
+        const logs = habit.logs.filter((day) => day !== today)
+        const minLogs = (habit.minLogs ?? []).filter((day) => day !== today)
+        if (mode === 'full') logs.push(today)
+        if (mode === 'min') minLogs.push(today)
+        return { ...habit, logs, minLogs }
+      }),
+    }))
+  }
 
   return (
     <section className="screen">
       <header className="hero">
         <p className="eyebrow">Hábitos</p>
-        <h1>Un día a la vez</h1>
-        <p className="lead">Marca, suma racha y sigue. Si un día se cae, al otro continúas.</p>
+        <h1>Constancia, no perfección</h1>
+        <p className="lead">La meta es la semana. Si ayer no salió, hoy basta con la versión corta.</p>
       </header>
 
       {state.habits.map((habit) => {
-        const done = habit.logs.includes(today)
+        const full = habit.logs.includes(today)
+        const min = (habit.minLogs ?? []).includes(today)
         return (
           <article key={habit.id} className="card">
             <div className="row between">
               <div>
                 <h2>{habit.name}</h2>
                 <p className="muted">
-                  Racha {streak(habit)} · {habit.nonNegotiable ? 'No negociable' : 'Hábito'}
+                  {areaLabel(habit.area)} · {weekCount(habit)}/{habit.weeklyTarget} esta semana
                 </p>
               </div>
-              <button
-                className={done ? 'primary' : ''}
-                onClick={() =>
-                  setState((prev) => ({
-                    ...prev,
-                    habits: prev.habits.map((item) =>
-                      item.id === habit.id
-                        ? { ...item, logs: done ? item.logs.filter((d) => d !== today) : [...item.logs, today] }
-                        : item,
-                    ),
-                  }))
-                }
-              >
-                {done ? 'Hecho' : 'Marcar'}
-              </button>
             </div>
+            <p className="muted">Mínimo: {habit.minAction}</p>
+            {missedYesterday(habit) && (
+              <p className="nudge">Ayer no salió. Hoy no tienes que compensar: haz al menos el mínimo.</p>
+            )}
             <div className="dots">
               {lastWeek.map((day) => (
-                <span key={day} className={habit.logs.includes(day) ? 'dot on' : 'dot'} title={day} />
+                <span
+                  key={day}
+                  className={habit.logs.includes(day) ? 'dot on' : habit.minLogs?.includes(day) ? 'dot min' : 'dot'}
+                  title={day}
+                />
               ))}
+            </div>
+            <div className="chips">
+              <button className={full ? 'chip on' : 'chip'} onClick={() => mark(habit.id, full ? 'clear' : 'full')}>
+                Hecho
+              </button>
+              <button className={min ? 'chip on' : 'chip'} onClick={() => mark(habit.id, min ? 'clear' : 'min')}>
+                Versión corta
+              </button>
             </div>
             <div className="row between">
               <button
@@ -61,7 +81,7 @@ export function Habits() {
                   }))
                 }
               >
-                {habit.nonNegotiable ? 'Quitar de no negociables' : 'Hacer no negociable'}
+                {habit.nonNegotiable ? 'Quitar de hábitos base' : 'Hacer hábito base'}
               </button>
               <button
                 className="ghost"
@@ -81,13 +101,43 @@ export function Habits() {
           if (!name.trim()) return
           setState((prev) => ({
             ...prev,
-            habits: [...prev.habits, { id: uid(), name: name.trim(), nonNegotiable: false, logs: [] }],
+            habits: [
+              ...prev.habits,
+              {
+                id: uid(),
+                name: name.trim(),
+                minAction: minAction.trim() || 'Versión corta: 5 minutos',
+                weeklyTarget: 4,
+                area,
+                nonNegotiable: false,
+                logs: [],
+                minLogs: [],
+              },
+            ],
           }))
           setName('')
+          setMinAction('')
         }}
       >
         <h2>Nuevo hábito</h2>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Leer 20 minutos" />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Gimnasio" />
+        <input
+          value={minAction}
+          onChange={(e) => setMinAction(e.target.value)}
+          placeholder="Versión corta para días difíciles"
+        />
+        <div className="chips">
+          {AREAS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={area === item.id ? 'chip on' : 'chip'}
+              onClick={() => setArea(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
         <button className="primary" type="submit">
           Crear hábito
         </button>

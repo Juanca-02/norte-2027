@@ -1,40 +1,54 @@
 import { useState } from 'react'
+import { AREAS, areaLabel } from '../lib/areas'
 import { formatLong, greeting, todayKey, uid } from '../lib/dates'
-import { dailyAllowance, money, streak } from '../lib/logic'
+import { areasTouchedToday, gymSessionsThisWeek, habitDone, nextAction, weekCount } from '../lib/logic'
+import { defaultHabits } from '../lib/storage'
 import { useStore } from '../store'
-import type { Mood } from '../types'
+import type { Energy, LifeArea } from '../types'
 
-const MOODS: { id: Mood; label: string }[] = [
-  { id: 'great', label: 'Genial' },
-  { id: 'good', label: 'Bien' },
+const ENERGY: { id: Energy; label: string }[] = [
+  { id: 'low', label: 'Baja' },
   { id: 'ok', label: 'Normal' },
-  { id: 'low', label: 'Cansado' },
-  { id: 'bad', label: 'Mal' },
+  { id: 'high', label: 'Alta' },
 ]
 
 export function Today() {
   const { state, setState } = useStore()
   const today = todayKey()
+  const ritual = state.ritualByDate[today] ?? { firstStep: '', closed: false, note: '' }
+  const [firstStep, setFirstStep] = useState(ritual.firstStep)
   const [priority, setPriority] = useState('')
-  const [agendaTitle, setAgendaTitle] = useState('')
-  const [agendaTime, setAgendaTime] = useState('')
+  const [area, setArea] = useState<LifeArea>('trabajo')
+  const [closeNote, setCloseNote] = useState(ritual.note)
   const priorities = state.prioritiesByDate[today] ?? []
-  const agenda = state.agenda.filter((item) => item.date === today).sort((a, b) => a.time.localeCompare(b.time))
-  const nonNeg = state.habits.filter((habit) => habit.nonNegotiable)
-  const allowance = dailyAllowance(state)
-  const donePriorities = priorities.filter((item) => item.done).length
+  const next = nextAction(state, today)
+  const touched = areasTouchedToday(state, today)
+  const gymHabit = state.habits.find((habit) => habit.area === 'gimnasio')
+  const gymDone = gymSessionsThisWeek(state, today)
+  const gymGoal = gymHabit?.weeklyTarget || state.gymWeeklyGoal
 
-  const addPriority = () => {
-    const title = priority.trim()
-    if (!title || priorities.length >= 3) return
+  const saveRitual = (patch: Partial<typeof ritual>) => {
     setState((prev) => ({
       ...prev,
-      prioritiesByDate: {
-        ...prev.prioritiesByDate,
-        [today]: [...(prev.prioritiesByDate[today] ?? []), { id: uid(), title, done: false, time: '' }],
+      ritualByDate: {
+        ...prev.ritualByDate,
+        [today]: { ...ritual, ...prev.ritualByDate[today], ...patch },
       },
     }))
-    setPriority('')
+  }
+
+  const markHabit = (id: string, mode: 'full' | 'min' | 'clear') => {
+    setState((prev) => ({
+      ...prev,
+      habits: prev.habits.map((habit) => {
+        if (habit.id !== id) return habit
+        const logs = habit.logs.filter((day) => day !== today)
+        const minLogs = (habit.minLogs ?? []).filter((day) => day !== today)
+        if (mode === 'full') logs.push(today)
+        if (mode === 'min') minLogs.push(today)
+        return { ...habit, logs, minLogs }
+      }),
+    }))
   }
 
   return (
@@ -42,31 +56,78 @@ export function Today() {
       <header className="hero">
         <p className="eyebrow">{formatLong(today)}</p>
         <h1>{greeting(state.name)}</h1>
-        <p className="lead">Elige lo que sí importa hoy. El resto puede esperar.</p>
+        <p className="lead">Un paso a la vez. Lo mínimo también cuenta.</p>
       </header>
 
       <div className="card">
-        <div className="row between">
-          <h2>Cómo te sientes</h2>
-        </div>
+        <h2>Energía de hoy</h2>
         <div className="chips">
-          {MOODS.map((mood) => (
+          {ENERGY.map((item) => (
             <button
-              key={mood.id}
-              className={state.moodByDate[today] === mood.id ? 'chip on' : 'chip'}
-              onClick={() => setState((prev) => ({ ...prev, moodByDate: { ...prev.moodByDate, [today]: mood.id } }))}
+              key={item.id}
+              className={state.energyByDate[today] === item.id ? 'chip on' : 'chip'}
+              onClick={() => setState((prev) => ({ ...prev, energyByDate: { ...prev.energyByDate, [today]: item.id } }))}
             >
-              {mood.label}
+              {item.label}
             </button>
           ))}
         </div>
       </div>
 
+      {state.habits.length === 0 && (
+        <div className="card stack">
+          <h2>Arranquemos simple</h2>
+          <p className="muted">Cargo 4 hábitos base: gimnasio, comida, cerrar el día y sueño.</p>
+          <button className="primary" onClick={() => setState((prev) => ({ ...prev, habits: defaultHabits() }))}>
+            Cargar hábitos base
+          </button>
+        </div>
+      )}
+
+      <article className="now-card">
+        <p className="eyebrow">Ahora</p>
+        <h2>{next.title}</h2>
+        <p>{next.hint}</p>
+      </article>
+
+      <div className="card stack">
+        <h2>Primer paso</h2>
+        <p className="muted">Tan pequeño que dé pena no hacerlo.</p>
+        <form
+          className="inline"
+          onSubmit={(e) => {
+            e.preventDefault()
+            saveRitual({ firstStep: firstStep.trim() })
+          }}
+        >
+          <input
+            value={firstStep}
+            onChange={(e) => setFirstStep(e.target.value)}
+            placeholder="Ej. ponerme la ropa del gym"
+          />
+          <button type="submit">Guardar</button>
+        </form>
+      </div>
+
+      <div className="card">
+        <h2>Esta semana</h2>
+        <div className="area-row">
+          {AREAS.filter((item) => item.id !== 'personal').map((item) => (
+            <span key={item.id} className={touched[item.id] ? 'area-pill on' : 'area-pill'}>
+              {item.label}
+            </span>
+          ))}
+        </div>
+        <p className="muted">
+          Gimnasio {gymDone}/{gymGoal}. Si un día se cae, mañana retomas. No hace falta recuperar todo de golpe.
+        </p>
+      </div>
+
       <div className="card">
         <div className="row between">
-          <h2>Las tres del día</h2>
+          <h2>Tres cosas, no treinta</h2>
           <span className="muted">
-            {donePriorities}/{priorities.length || 3}
+            {priorities.filter((item) => item.done).length}/{priorities.length || 3}
           </span>
         </div>
         <ul className="checks">
@@ -81,118 +142,108 @@ export function Today() {
                       ...prev,
                       prioritiesByDate: {
                         ...prev.prioritiesByDate,
-                        [today]: (prev.prioritiesByDate[today] ?? []).map((p) =>
-                          p.id === item.id ? { ...p, done: !p.done } : p,
+                        [today]: (prev.prioritiesByDate[today] ?? []).map((row) =>
+                          row.id === item.id ? { ...row, done: !row.done } : row,
                         ),
                       },
                     }))
                   }
                 />
-                <span className={item.done ? 'done' : ''}>{item.title}</span>
+                <span className={item.done ? 'done' : ''}>
+                  {item.title}
+                  <small className="muted"> · {areaLabel(item.area)}</small>
+                </span>
               </label>
             </li>
           ))}
         </ul>
         {priorities.length < 3 && (
           <form
-            className="inline"
+            className="stack"
             onSubmit={(e) => {
               e.preventDefault()
-              addPriority()
+              if (!priority.trim() || priorities.length >= 3) return
+              setState((prev) => ({
+                ...prev,
+                prioritiesByDate: {
+                  ...prev.prioritiesByDate,
+                  [today]: [
+                    ...(prev.prioritiesByDate[today] ?? []),
+                    { id: uid(), title: priority.trim(), done: false, time: '', area },
+                  ],
+                },
+              }))
+              setPriority('')
             }}
           >
-            <input value={priority} onChange={(e) => setPriority(e.target.value)} placeholder="Qué no puede faltar hoy" />
-            <button type="submit">Sumar</button>
+            <div className="chips">
+              {AREAS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={area === item.id ? 'chip on' : 'chip'}
+                  onClick={() => setArea(item.id)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <div className="inline">
+              <input value={priority} onChange={(e) => setPriority(e.target.value)} placeholder="Qué sí o sí hoy" />
+              <button type="submit">Sumar</button>
+            </div>
           </form>
         )}
       </div>
 
-      {nonNeg.length > 0 && (
-        <div className="card">
-          <h2>No negociables</h2>
-          <ul className="checks">
-            {nonNeg.map((habit) => {
-              const done = habit.logs.includes(today)
-              return (
-                <li key={habit.id}>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={done}
-                      onChange={() =>
-                        setState((prev) => ({
-                          ...prev,
-                          habits: prev.habits.map((item) =>
-                            item.id === habit.id
-                              ? {
-                                  ...item,
-                                  logs: done ? item.logs.filter((d) => d !== today) : [...item.logs, today],
-                                }
-                              : item,
-                          ),
-                        }))
-                      }
-                    />
-                    <span className={done ? 'done' : ''}>{habit.name}</span>
-                  </label>
-                  <span className="muted">{streak(habit)} d</span>
-                </li>
-              )
-            })}
-          </ul>
-        </div>
-      )}
-
       <div className="card">
-        <h2>Tu día</h2>
-        <ul className="checks">
-          {agenda.map((item) => (
-            <li key={item.id}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={item.done}
-                  onChange={() =>
-                    setState((prev) => ({
-                      ...prev,
-                      agenda: prev.agenda.map((row) => (row.id === item.id ? { ...row, done: !row.done } : row)),
-                    }))
-                  }
-                />
-                <span className={item.done ? 'done' : ''}>{item.title}</span>
-              </label>
-              <span className="muted">{item.time || '—'}</span>
-            </li>
-          ))}
-        </ul>
-        <form
-          className="inline triple"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (!agendaTitle.trim()) return
-            setState((prev) => ({
-              ...prev,
-              agenda: [...prev.agenda, { id: uid(), date: today, time: agendaTime, title: agendaTitle.trim(), done: false }],
-            }))
-            setAgendaTitle('')
-            setAgendaTime('')
-          }}
-        >
-          <input type="time" value={agendaTime} onChange={(e) => setAgendaTime(e.target.value)} />
-          <input value={agendaTitle} onChange={(e) => setAgendaTitle(e.target.value)} placeholder="Compromiso" />
-          <button type="submit">Sumar</button>
-        </form>
+        <h2>Hábitos base</h2>
+        {state.habits
+          .filter((habit) => habit.nonNegotiable)
+          .map((habit) => {
+            const full = habit.logs.includes(today)
+            const min = (habit.minLogs ?? []).includes(today)
+            return (
+              <div key={habit.id} className="habit-mini">
+                <div>
+                  <strong>{habit.name}</strong>
+                  <p className="muted">
+                    {weekCount(habit)}/{habit.weeklyTarget} esta semana
+                    {min ? ' · versión corta' : ''}
+                  </p>
+                </div>
+                <div className="chips">
+                  <button className={full ? 'chip on' : 'chip'} onClick={() => markHabit(habit.id, full ? 'clear' : 'full')}>
+                    Hecho
+                  </button>
+                  <button className={min ? 'chip on' : 'chip'} onClick={() => markHabit(habit.id, min ? 'clear' : 'min')}>
+                    Mínimo
+                  </button>
+                </div>
+              </div>
+            )
+          })}
       </div>
 
-      <div className="stats">
-        <div className="stat">
-          <span>Hoy puedes gastar</span>
-          <strong>{allowance == null ? '—' : money(allowance)}</strong>
-        </div>
-        <div className="stat">
-          <span>Propósitos activos</span>
-          <strong>{state.purposes.filter((p) => !p.done).length}</strong>
-        </div>
+      <div className="card stack">
+        <h2>Cerrar el día</h2>
+        <p className="muted">Dos minutos. Sin juicio. Solo el siguiente paso de mañana.</p>
+        <textarea
+          rows={3}
+          value={closeNote}
+          onChange={(e) => setCloseNote(e.target.value)}
+          placeholder="Mañana empiezo por..."
+        />
+        <button
+          className="primary"
+          onClick={() => {
+            saveRitual({ closed: true, note: closeNote.trim() })
+            const closeHabit = state.habits.find((habit) => habit.name.toLowerCase().includes('cerrar'))
+            if (closeHabit && !habitDone(closeHabit, today)) markHabit(closeHabit.id, 'full')
+          }}
+        >
+          {ritual.closed ? 'Día cerrado' : 'Cerrar el día'}
+        </button>
       </div>
     </section>
   )

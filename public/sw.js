@@ -1,4 +1,4 @@
-const CACHE = 'norte-2027-v3'
+const CACHE = 'norte-2027-v4'
 
 function scoped(path) {
   return new URL(path, self.registration.scope).href
